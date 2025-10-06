@@ -1,0 +1,234 @@
+import 'dart:convert';
+
+import 'package:buynow/features2/model/post_model.dart';
+import 'package:dropdown_search/dropdown_search.dart';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+class GetApi extends StatefulWidget {
+  const GetApi({super.key});
+
+  @override
+  State<GetApi> createState() => _GetApiState();
+}
+
+class _GetApiState extends State<GetApi> {
+  List<PostModel> postList = [];
+  final key = GlobalKey<FormState>();
+  Future<List<PostModel>> getApi() async {
+    try {
+      final response = await http.get(
+        Uri.parse('https://jsonplaceholder.typicode.com/posts'),
+        headers: {"Accept": "application/json"},
+      );
+      if (response.statusCode == 200) {
+        print("response ${response.statusCode}");
+
+        postList.clear();
+        List<dynamic> data = jsonDecode(response.body);
+        for (var i in data) {
+          postList.add(PostModel.fromJson(i));
+        }
+        return postList;
+      } else {
+        return postList;
+      }
+    } catch (e) {
+      print("Exception $e");
+      throw Exception("Exception $e");
+    }
+  }
+
+  String? selectOption;
+  var selectedValue;
+
+  @override
+  void initState() {
+    getApi();
+    super.initState();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text("Get API")),
+      // body: FutureBuilder(
+      //   future: getApi(),
+      //   builder: (context, snapshot) {
+      //     if (snapshot.connectionState == ConnectionState.waiting) {
+      //       return Center(child: CircularProgressIndicator());
+      //     } else if (snapshot.connectionState == ConnectionState.active) {
+      //     } else if (snapshot.hasError) {
+      //       return Text("Error ${snapshot.error}");
+      //     } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
+      //       return Text("No post available");
+      //     }
+      //     var post = snapshot.data!;
+      //     return Padding(
+      //       padding: const EdgeInsets.all(8.0),
+      //       child: DropdownButton(
+      //         isExpanded: true,
+      //         icon: Icon(Icons.search),
+      //         hint: Text("Select Post"),
+      //         value: selectedValue,
+      //         items:
+      //             postList
+      //                 .map(
+      //                   (e) => DropdownMenuItem(
+      //                     value: e.title,
+      //                     child: Text(e.title!),
+      //                   ),
+      //                 )
+      //                 .toList(),
+      //         onChanged: (value) {
+      //           selectedValue = value;
+      //           print("value = $value");
+      //           setState(() {});
+      //         },
+      //       ),
+      //     );
+      //   },
+      // ),
+      body: Form(
+        key: key,
+        child: Padding(
+          padding: const EdgeInsets.all(8.0),
+          child: Column(
+            children: [
+              Text("value $selectOption"),
+              SizedBox(height: 20),
+              DropdownSearch<String>(
+                items:
+                    (item, fun) => [
+                      "item1",
+                      "item2",
+                      "item3",
+                      "item4",
+                      "item5",
+                      "item6",
+                      "item7",
+                    ],
+                onChanged: (value) {
+                  setState(() {
+                    selectOption = value;
+                    print("value = $value");
+                  });
+                },
+              ),
+              SizedBox(height: 20),
+              DropdownSearch<PostModel>.multiSelection(
+                items: (filter, LoadProps? props) async {
+                  final skip = props?.skip ?? 0;
+                  final take = props?.take ?? 10;
+                  final page = (skip ~/ take) + 1; // convert skip -> page
+                  print("filter = $filter, page = $page, take = $take");
+                  // return postList;
+                  // 👇 API call kar rahe hain with search and pagination
+                  final response = await http.get(
+                    Uri.parse(
+                      "https://jsonplaceholder.typicode.com/posts?search=${filter ?? ''}&_page=${page ?? 1}&_limit=10",
+                    ),
+                  );
+
+                  if (response.statusCode == 200) {
+                    final data = jsonDecode(response.body) as List;
+                    print("data = ${data.length}  ");
+                    print(
+                      "Loaded ${data.length} items | page = $skip | filter = $filter",
+                    );
+                    final filtered =
+                        filter.isEmpty
+                            ? data
+                            : data
+                                .where(
+                                  (e) => e['title']
+                                      .toString()
+                                      .toLowerCase()
+                                      .contains(filter.toLowerCase()),
+                                )
+                                .toList();
+
+                    return filtered.map((e) => PostModel.fromJson(e)).toList();
+                    // return data.map((e) => PostModel.fromJson(e)).toList();
+                  } else {
+                    throw Exception("Failed to load posts");
+                  }
+                },
+                itemAsString: (PostModel item) => "${item.id} - ${item.title}",
+                compareFn: (item, s) => item.id == s.id,
+                onChanged: (value) {
+                  // print("Selected value: ${value?.title}");
+                  print("value = ${value.map((e) => e.title).toList()}");
+                },
+                decoratorProps: DropDownDecoratorProps(
+                  textAlign: TextAlign.start,
+                  decoration: InputDecoration(
+                    // contentPadding: EdgeInsets.symmetric(vertical: 10),
+                    // filled: true,
+                    // fillColor: Colors.white,
+                    border: OutlineInputBorder(
+                      // borderSide: BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      // borderSide: BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      // borderSide: BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    hintText: 'Please select...',
+                    hintStyle: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                      color: Colors.grey,
+                    ),
+                  ),
+                ),
+                validator: (List<PostModel>? items) {
+                  if (items == null || items.isEmpty) {
+                    return "Please select at least 1 post";
+                  }
+                  return null; // valid
+                },
+                popupProps: PopupPropsMultiSelection.menu(
+                  disableFilter: true,
+                  showSearchBox: true,
+                  infiniteScrollProps: InfiniteScrollProps(
+                    loadProps: LoadProps(skip: 0, take: 10),
+                    loadingMoreBuilder:
+                        (context, _) => const Padding(
+                          padding: EdgeInsets.all(8.0),
+                          child: Center(child: CircularProgressIndicator()),
+                        ),
+                  ),
+
+                  searchFieldProps: TextFieldProps(
+                    decoration: InputDecoration(
+                      border: OutlineInputBorder(),
+                      contentPadding: EdgeInsets.symmetric(horizontal: 10),
+                      hintText: "Search here",
+                    ),
+                  ),
+                ),
+              ),
+
+              SizedBox(height: 20),
+              ElevatedButton(
+                onPressed: () {
+                  if (key.currentState!.validate()) {
+                    print("Validated");
+                  } else {
+                    print("Not Validated");
+                  }
+                },
+                child: Text("Submit"),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
